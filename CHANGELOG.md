@@ -1,3 +1,10 @@
+## [1.1.3](https://github.com/bchelkowski/contentful-roku/compare/v1.1.2...v1.1.3) (2026-06-19)
+
+
+### Bug Fixes
+
+* add formatter and linter ([#4](https://github.com/bchelkowski/contentful-roku/issues/4)) ([0ef93a3](https://github.com/bchelkowski/contentful-roku/commit/0ef93a380a37e179664e33dcb2bd41fd1c0a2bd7))
+
 ## [1.1.1](https://github.com/bchelkowski/contentful-roku/compare/v1.1.0...v1.1.1) (2024-06-19)
 
 
