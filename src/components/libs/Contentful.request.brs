@@ -51,7 +51,7 @@ sub _sendRequest(options as Object)
     m._urlTransfer.asyncGetToString()
   else if (options.method = "POST")
     body = ""
-    if (options.body <> Invalid) then body = FormatJSON(options.body)
+    if (options.body <> Invalid) then body = FormatJson(options.body)
 
     m._urlTransfer.asyncPostFromString(body)
   end if
