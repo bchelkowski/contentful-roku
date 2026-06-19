@@ -64,7 +64,7 @@ function ContentfulSDK(config = {} as Object, options = {} as Object) as Object
     })
   end function
 
-  prototype.fetchAssets = function (id as String, queryParams = {} as Object) as Object
+  prototype.fetchAssets = function (_id as String, queryParams = {} as Object) as Object
     if (m._options.withAllLocales) then queryParams.locale = "*"
   
     return m._fetch({

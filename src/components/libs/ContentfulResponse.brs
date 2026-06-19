@@ -9,7 +9,7 @@ function ContentfulResponse(response as String) as Object
   prototype._response = Invalid
 
   _constructor = function (context as Object, response as String) as Object
-    context._response = ParseJSON(response)
+    context._response = ParseJson(response)
 
     return context
   end function
@@ -50,7 +50,7 @@ function ContentfulResponse(response as String) as Object
 
     m._entityMap = Invalid
     m._parseOptions = Invalid
-  
+
     return m._response
   end function
 
@@ -78,13 +78,13 @@ function ContentfulResponse(response as String) as Object
 
   prototype._getIdsFromUrn = function (urn as String) as Object
     regExp = CreateObject("roRegex", ".*:spaces\/([^/]+)(?:\/environments\/([^/]+))?\/entries\/([^/]+)$", "")
-  
+
     if (NOT regExp.isMatch(urn)) then return { spaceId: "", environmentId: "", entryId: "" }
 
     match = regExp.match(urn)
     environmentId = "master"
     if (match[2] <> "") then environmentId = match[2]
-  
+
     return { spaceId: match[1], environmentId: environmentId, entryId: match[3] }
   end function
 
@@ -100,7 +100,7 @@ function ContentfulResponse(response as String) as Object
       })
 
       if (resolvedLink = Invalid) then return {}
-  
+
       return resolvedLink
     end if
 
@@ -110,7 +110,7 @@ function ContentfulResponse(response as String) as Object
     })
 
     if (resolvedLink = Invalid) then return {}
-  
+
     return resolvedLink
   end function
 
@@ -125,15 +125,15 @@ function ContentfulResponse(response as String) as Object
   prototype._lookupInEntityMap = function (linkData as Object) as Object
     if (m._entityMap = Invalid OR linkData = Invalid) then return Invalid
 
-    baseInEntityMap = [linkData.linkType, linkData.entryId].join("!")
+    baseEntityMapKey = [linkData.linkType, linkData.entryId].join("!")
     environmentId = getProperty(linkData, "environmentId", "")
     spaceId = getProperty(linkData, "spaceId", "")
-  
+
     if (spaceId <> "" AND environmentId <> "")
       return m._entityMap[[spaceId, environmentId, baseEntityMapKey].join("!")]
     end if
-  
-    return m._entityMap[baseInEntityMap]
+
+    return m._entityMap[baseEntityMapKey]
   end function
 
   prototype._makeEntityMapKeys = function (sys = {} as Object) as Object
@@ -145,13 +145,13 @@ function ContentfulResponse(response as String) as Object
         [getProperty(sys, ["space", "sys", "id"], ""), getProperty(sys, ["environment", "sys", "id"], ""), baseEntityMapKey].join("!"),
       ]
     end if
-  
+
     return [baseEntityMapKey]
   end function
 
   prototype._makeEntryObject = function (item as Object) as Object
     if (getType(m._parseOptions.itemEntryPoints) <> "roArray") then return item
-  
+
     entryObject = {}
     entryPoints = m._arrayUtils.filter(item.keys(), function (key as String) as Boolean
       return m._arrayUtils.find(m._parseOptions.itemEntryPoints, key) <> Invalid
