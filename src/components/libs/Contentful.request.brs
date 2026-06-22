@@ -21,7 +21,7 @@ end sub
 
 function _prepareOptions()
   options = {
-    headers: { "Authorization": "Bearer " + m.top.accessToken },
+    headers: { "Authorization": ["Bearer", m.top.accessToken].join(" ") },
     method: UCase(m.top.method),
     url: [m.top.baseUrl, m.top.path].join("/"),
   }

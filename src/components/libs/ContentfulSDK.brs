@@ -56,7 +56,7 @@ function ContentfulSDK(config = {} as Object, options = {} as Object) as Object
 
   prototype.fetchAsset = function (id as String, queryParams = {} as Object) as Object
     if (m._options.withAllLocales) then queryParams.locale = "*"
-  
+
     return m._fetch({
       baseUrl: m._getBaseUrl("environment"),
       path: ["assets", id].join("/"),
@@ -66,7 +66,7 @@ function ContentfulSDK(config = {} as Object, options = {} as Object) as Object
 
   prototype.fetchAssets = function (_id as String, queryParams = {} as Object) as Object
     if (m._options.withAllLocales) then queryParams.locale = "*"
-  
+
     return m._fetch({
       baseUrl: m._getBaseUrl("environment"),
       path: "assets",
@@ -91,9 +91,9 @@ function ContentfulSDK(config = {} as Object, options = {} as Object) as Object
 
   prototype.fetchEntry = function (id as String, queryParams = {} as Object) as Object
     if (m._options.withAllLocales) then queryParams.locale = "*"
-  
+
     queryParams.["sys.id"] = id
-  
+
     return m._fetch({
       baseUrl: m._getBaseUrl("environment"),
       path: "entries",
@@ -103,7 +103,7 @@ function ContentfulSDK(config = {} as Object, options = {} as Object) as Object
 
   prototype.fetchEntries = function (queryParams = {} as Object) as Object
     if (m._options.withAllLocales) then queryParams.locale = "*"
-  
+
     return m._fetch({
       baseUrl: m._getBaseUrl("environment"),
       path: "entries",
@@ -169,29 +169,29 @@ function ContentfulSDK(config = {} as Object, options = {} as Object) as Object
 
     if (m._config.doesExist("space")) then baseUrl = [baseUrl, "spaces", m._config.space].join("/")
     if (context = "space") then return baseUrl
-  
+
     return [baseUrl, "environments", m._config.environment].join("/")
   end function
 
   prototype._getContentfulUserAgent = function (config = {} as Object) as String
     userAgentParts = []
-  
+
     application = getProperty(config, "application", "")
     if (application <> "") then userAgentParts.push(application)
-  
+
     integration = getProperty(config, "integration", "")
     if (integration <> "") then userAgentParts.push(integration)
-  
+
     userAgentParts.push("sdk contentful.roku")
     userAgentParts.push("platform roku")
     userAgentParts.push("os " + m._getOSVersion())
-  
+
     return userAgentParts.join("; ")
   end function
 
   prototype._getOSVersion = function () as String
     OSVersion = m._deviceInfo.getOSVersion()
-  
+
     return OSVersion.major + "." + OSVersion.minor + "." + OSVersion.revision + "." + OSVersion.build
   end function
 

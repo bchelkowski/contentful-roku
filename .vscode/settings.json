@@ -1,9 +1,11 @@
 {
+  "editor.indentSize": "tabSize",
   "editor.tabSize": 2,
   "files.insertFinalNewline": true,
   "[brightscript]": {
     "editor.defaultFormatter": "bchelkowski.vscode-kopytko"
   },
+  "kopytko.imports.sourceDir": "src",
   "brightscript.languageServer.enabled": false,
   "kopytko.imports.resolveModules": true,
   "kopytko.casing.keyword": "lower-case",
