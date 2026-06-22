@@ -3,6 +3,7 @@
 ' @import /components/getType.brs from @dazn/kopytko-utils
 ' @import /components/promise/Promise.brs from @dazn/kopytko-utils
 ' @import /components/uuid.brs from @dazn/kopytko-utils
+' @import /components/libs/ContentfulResponse.brs
 
 function ContentfulSDK(config = {} as Object, options = {} as Object) as Object
   prototype = {}
@@ -10,7 +11,12 @@ function ContentfulSDK(config = {} as Object, options = {} as Object) as Object
   prototype._arrayUtils = ArrayUtils()
   prototype._config = {}
   prototype._deviceInfo = CreateObject("roDeviceInfo")
-  prototype._options = { withAllLocales: false }
+  prototype._options = {
+    withAllLocales: false,
+    withLocaleBasedPublishing: false,
+    withoutLinkResolution: false,
+    withoutUnresolvableLinks: false,
+  }
   prototype._requests = {}
 
   _constructor = function (context as Object, config = {} as Object, options = {} as Object) as Object
@@ -34,6 +40,10 @@ function ContentfulSDK(config = {} as Object, options = {} as Object) as Object
     context._config.append(defaultConfig)
     context._config.append(config)
 
+    if (context._config.previewMode = true AND NOT config.doesExist("baseUrl"))
+      context._config.baseUrl = "https://preview.contentful.com"
+    end if
+
     if (NOT context._config.doesExist("headers")) then context._config.headers = {}
     context._config.headers.append({
       "Content-Type": "application/vnd.contentful.delivery.v1+json",
@@ -41,6 +51,9 @@ function ContentfulSDK(config = {} as Object, options = {} as Object) as Object
     })
 
     if (options.withAllLocales <> Invalid) then context._options.withAllLocales = options.withAllLocales
+    if (options.withLocaleBasedPublishing <> Invalid) then context._options.withLocaleBasedPublishing = options.withLocaleBasedPublishing
+    if (options.withoutLinkResolution <> Invalid) then context._options.withoutLinkResolution = options.withoutLinkResolution
+    if (options.withoutUnresolvableLinks <> Invalid) then context._options.withoutUnresolvableLinks = options.withoutUnresolvableLinks
 
     return context
   end function
@@ -48,7 +61,7 @@ function ContentfulSDK(config = {} as Object, options = {} as Object) as Object
   prototype.createAssetKey = function (expiresAt as LongInteger) as Object
     return m._fetch({
       baseUrl: m._getBaseUrl("environment"),
-      data: { expiresAt: expiresAt },
+      body: { expiresAt: expiresAt },
       method: "POST",
       path: "asset_keys",
     })
@@ -61,16 +74,83 @@ function ContentfulSDK(config = {} as Object, options = {} as Object) as Object
       baseUrl: m._getBaseUrl("environment"),
       path: ["assets", id].join("/"),
       queryParams: queryParams,
+      skipLinkResolution: true,
     })
   end function
 
-  prototype.fetchAssets = function (_id as String, queryParams = {} as Object) as Object
+  prototype.fetchAssets = function (queryParams = {} as Object) as Object
     if (m._options.withAllLocales) then queryParams.locale = "*"
 
     return m._fetch({
       baseUrl: m._getBaseUrl("environment"),
       path: "assets",
       queryParams: queryParams,
+      skipLinkResolution: true,
+    })
+  end function
+
+  prototype.fetchAssetsWithCursor = function (queryParams = {} as Object) as Object
+    if (m._options.withAllLocales) then queryParams.locale = "*"
+
+    return m._fetch({
+      baseUrl: m._getBaseUrl("environment"),
+      cursorPagination: true,
+      path: "assets",
+      queryParams: m._normalizeCursorParams(queryParams),
+      skipLinkResolution: true,
+    })
+  end function
+
+  prototype.fetchConcept = function (id as String, queryParams = {} as Object) as Object
+    return m._fetch({
+      baseUrl: m._getBaseUrl("environment"),
+      path: ["taxonomy", "concepts", id].join("/"),
+      queryParams: queryParams,
+      skipLinkResolution: true,
+    })
+  end function
+
+  prototype.fetchConceptAncestors = function (id as String, queryParams = {} as Object) as Object
+    return m._fetch({
+      baseUrl: m._getBaseUrl("environment"),
+      path: ["taxonomy", "concepts", id, "ancestors"].join("/"),
+      queryParams: queryParams,
+      skipLinkResolution: true,
+    })
+  end function
+
+  prototype.fetchConceptDescendants = function (id as String, queryParams = {} as Object) as Object
+    return m._fetch({
+      baseUrl: m._getBaseUrl("environment"),
+      path: ["taxonomy", "concepts", id, "descendants"].join("/"),
+      queryParams: queryParams,
+      skipLinkResolution: true,
+    })
+  end function
+
+  prototype.fetchConcepts = function (queryParams = {} as Object) as Object
+    return m._fetch({
+      baseUrl: m._getBaseUrl("environment"),
+      path: "taxonomy/concepts",
+      queryParams: queryParams,
+      skipLinkResolution: true,
+    })
+  end function
+
+  prototype.fetchConceptScheme = function (id as String) as Object
+    return m._fetch({
+      baseUrl: m._getBaseUrl("environment"),
+      path: ["taxonomy", "concept-schemes", id].join("/"),
+      skipLinkResolution: true,
+    })
+  end function
+
+  prototype.fetchConceptSchemes = function (queryParams = {} as Object) as Object
+    return m._fetch({
+      baseUrl: m._getBaseUrl("environment"),
+      path: "taxonomy/concept-schemes",
+      queryParams: queryParams,
+      skipLinkResolution: true,
     })
   end function
 
@@ -78,6 +158,7 @@ function ContentfulSDK(config = {} as Object, options = {} as Object) as Object
     return m._fetch({
       baseUrl: m._getBaseUrl("environment"),
       path: ["content_types", id].join("/"),
+      skipLinkResolution: true,
     })
   end function
 
@@ -86,6 +167,7 @@ function ContentfulSDK(config = {} as Object, options = {} as Object) as Object
       baseUrl: m._getBaseUrl("environment"),
       path: "content_types",
       queryParams: queryParams,
+      skipLinkResolution: true,
     })
   end function
 
@@ -111,11 +193,23 @@ function ContentfulSDK(config = {} as Object, options = {} as Object) as Object
     })
   end function
 
+  prototype.fetchEntriesWithCursor = function (queryParams = {} as Object) as Object
+    if (m._options.withAllLocales) then queryParams.locale = "*"
+
+    return m._fetch({
+      baseUrl: m._getBaseUrl("environment"),
+      cursorPagination: true,
+      path: "entries",
+      queryParams: m._normalizeCursorParams(queryParams),
+    })
+  end function
+
   prototype.fetchLocales = function (queryParams = {} as Object) as Object
     return m._fetch({
       baseUrl: m._getBaseUrl("environment"),
       path: "locales",
       queryParams: queryParams,
+      skipLinkResolution: true,
     })
   end function
 
@@ -123,6 +217,7 @@ function ContentfulSDK(config = {} as Object, options = {} as Object) as Object
     return m._fetch({
       baseUrl: m._getBaseUrl("space"),
       path: "",
+      skipLinkResolution: true,
     })
   end function
 
@@ -130,6 +225,7 @@ function ContentfulSDK(config = {} as Object, options = {} as Object) as Object
     return m._fetch({
       baseUrl: m._getBaseUrl("environment"),
       path: ["tags", id].join("/"),
+      skipLinkResolution: true,
     })
   end function
 
@@ -138,7 +234,22 @@ function ContentfulSDK(config = {} as Object, options = {} as Object) as Object
       baseUrl: m._getBaseUrl("environment"),
       path: "tags",
       queryParams: queryParams,
+      skipLinkResolution: true,
     })
+  end function
+
+  prototype.parseEntries = function (data as Object) as Object
+    return ContentfulResponse(data).parse({
+      removeUnresolved: m._options.withoutUnresolvableLinks,
+    })
+  end function
+
+  prototype._extractCursorToken = function (paramName as String, url as String) as String
+    regExp = CreateObject("roRegex", "[?&]" + paramName + "=([^&]+)", "")
+
+    if (NOT regExp.isMatch(url)) then return ""
+
+    return regExp.match(url)[1]
   end function
 
   prototype._fetch = function (options = {} as Object) as Object
@@ -152,7 +263,18 @@ function ContentfulSDK(config = {} as Object, options = {} as Object) as Object
       fetchOptions.queryParams = m._normalizeQueryParams(fetchOptions.queryParams)
     end if
 
+    if (m._options.withLocaleBasedPublishing)
+      headers = {}
+      headers.append(fetchOptions.headers)
+      headers["X-Contentful-Locale-Based-Publishing"] = "true"
+      fetchOptions.headers = headers
+    end if
+
+    if (m._options.withoutLinkResolution) then fetchOptions.skipLinkResolution = true
+    if (m._options.withoutUnresolvableLinks) then fetchOptions.removeUnresolved = true
+
     m._requests[id] = {
+      cursorPagination: getProperty(options, "cursorPagination", false),
       promise: Promise(),
       request: CreateObject("roSGNode", "ContentfulRequest"),
     }
@@ -193,6 +315,37 @@ function ContentfulSDK(config = {} as Object, options = {} as Object) as Object
     OSVersion = m._deviceInfo.getOSVersion()
 
     return OSVersion.major + "." + OSVersion.minor + "." + OSVersion.revision + "." + OSVersion.build
+  end function
+
+  prototype._normalizeCursorParams = function (queryParams as Object) as Object
+    normalized = {}
+    normalized.append(queryParams)
+    normalized.delete("skip")
+    normalized["cursor"] = "true"
+
+    return normalized
+  end function
+
+  prototype._normalizeCursorResponse = function (response as Object) as Object
+    if (response = Invalid OR response.pages = Invalid) then return response
+
+    pages = {}
+
+    if (response.pages.next <> Invalid)
+      token = m._extractCursorToken("pageNext", response.pages.next)
+      if (token <> "") then pages["next"] = token
+    end if
+
+    if (response.pages.prev <> Invalid)
+      token = m._extractCursorToken("pagePrev", response.pages.prev)
+      if (token <> "") then pages["prev"] = token
+    end if
+
+    result = {}
+    result.append(response)
+    result.pages = pages
+
+    return result
   end function
 
   prototype._normalizeQueryParams = function (queryParms as Object) as Object
@@ -250,7 +403,13 @@ sub contentfulSDK_onRequestResult(event as Object)
   if (result.id = Invalid OR m["$$ContentfulSDK"]._requests[result.id] = Invalid) then return
 
   if (result.data <> Invalid)
-    m["$$ContentfulSDK"]._requests[result.id].promise.resolve(result.data)
+    data = result.data
+
+    if (m["$$ContentfulSDK"]._requests[result.id].cursorPagination = true)
+      data = m["$$ContentfulSDK"]._normalizeCursorResponse(data)
+    end if
+
+    m["$$ContentfulSDK"]._requests[result.id].promise.resolve(data)
   else
     m["$$ContentfulSDK"]._requests[result.id].promise.reject(result)
   end if

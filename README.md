@@ -1,6 +1,6 @@
 # Contentful Roku
 
-BrightScript Contentful SDK
+BrightScript Contentful SDK — access the [Contentful Content Delivery API](https://www.contentful.com/developers/docs/references/content-delivery-api/) from your Roku app.
 
 ## Installation
 
@@ -17,107 +17,156 @@ sub init()
   m._contentful = ContentfulSDK({
     accessToken: "<My_Contentful_Access_Token>",
     space: "<My_Contentful_Space_ID>",
-    environment: "master", ' optional, defaults to "master"
-    baseUrl: "https://cdn.contentful.com", ' optional, defaults to "https://cdn.contentful.com"
   })
 
-  m._contentful.fetchSpace().then(onSpaceDataReceived)
+  m._contentful.fetchEntries({ content_type: "blogPost", limit: 10 }).then(onEntriesReceived)
 end sub
 
-sub onSpaceDataReceived(spaceData as Object)
-  print spaceData
+sub onEntriesReceived(response as Object)
+  for each entry in response.items
+    print entry.fields.title
+  end for
 end sub
 ```
 
 ## Configuration
 
-### Config Required Fields
+```brightscript
+sdk = ContentfulSDK(config, options)
+```
 
-- `accessToken` (String): Your Contentful Content Delivery API access token
-- `space` (String): Your Contentful space ID
+### Config
 
-### Config Optional Fields
-
-- `environment` (String): Environment ID (defaults to "master")
-- `baseUrl` (String): Base URL for Contentful API (defaults to "https://cdn.contentful.com")
-- `headers` (Object): Additional headers to include with requests
-- `application` (String): Application identifier for User-Agent header
-- `integration` (String): Integration identifier for User-Agent header
+| Field | Type | Required | Default | Description |
+|---|---|---|---|---|
+| `accessToken` | String | Yes | — | Content Delivery (or Preview) API access token |
+| `space` | String | Yes | — | Contentful space ID |
+| `environment` | String | No | `"master"` | Environment ID |
+| `baseUrl` | String | No | `"https://cdn.contentful.com"` | Override the API base URL |
+| `previewMode` | Boolean | No | `false` | Use `preview.contentful.com` (see [Preview API](#preview-api)) |
+| `application` | String | No | — | App identifier appended to the User-Agent header |
+| `integration` | String | No | — | Integration identifier appended to the User-Agent header |
+| `headers` | Object | No | `{}` | Additional headers sent with every request |
+| `retryOnError` | Boolean | No | `false` | Retry on 429 / 5xx responses |
+| `retryLimit` | Integer | No | `5` | Maximum retry attempts (exponential backoff: 1 s, 2 s, 4 s…) |
 
 ### Options
 
-You can pass additional options associative array as the second parameter to include all locales in responses:
+| Field | Type | Default | Description |
+|---|---|---|---|
+| `withAllLocales` | Boolean | `false` | Add `locale=*` to all entry and asset requests |
+| `withoutLinkResolution` | Boolean | `false` | Skip link resolution; linked fields stay as raw `Link` objects |
+| `withoutUnresolvableLinks` | Boolean | `false` | Remove linked fields that cannot be resolved instead of leaving them as `Link` objects |
+| `withLocaleBasedPublishing` | Boolean | `false` | Send `X-Contentful-Locale-Based-Publishing: true` on every request |
 
 ```brightscript
-m._contentful = ContentfulSDK(config, {
-  withAllLocales: true
+sdk = ContentfulSDK({
+  accessToken: "<token>",
+  space: "<space_id>",
+  retryOnError: true,
+}, {
+  withAllLocales: true,
+  withoutUnresolvableLinks: true,
 })
 ```
 
-### Options Fields
+---
 
-- `withAllLocales` (Boolean): Include all locales in responses (defaults to false)
+## API Reference
 
-## API Methods
+All methods return a Promise. Use `.then(successCallback, errorCallback)` to handle results.
 
-### Space
+### fetchSpace()
 
-#### fetchSpace()
-Retrieve information about your space.
+Fetch space metadata.
 
 ```brightscript
 m._contentful.fetchSpace().then(sub(space as Object)
   print space.name
-  print space.defaultLocale
 end sub)
 ```
 
-### Entry
+**Response:** `{ sys: { id, type: "Space" }, name, locales: [...] }`
 
-#### fetchEntry(id, queryParams)
-Fetch a single entry by ID.
+---
+
+### fetchEntry(id, queryParams)
+
+Fetch a single entry by ID. Returns a collection wrapper with one item so links are resolved against any `includes` the API returns.
 
 ```brightscript
 m._contentful.fetchEntry("entryId").then(sub(response as Object)
   if response.items.count() > 0
     entry = response.items[0]
-    print entry.fields
+    print entry.fields.title
   end if
 end sub)
 ```
 
-#### fetchEntries(queryParams)
-Fetch multiple entries with optional query parameters.
+**Response:** `{ items: [Entry], total, skip, limit, includes: { Entry: [...], Asset: [...] } }`
+
+---
+
+### fetchEntries(queryParams)
+
+Fetch multiple entries.
 
 ```brightscript
-queryParams = {
+m._contentful.fetchEntries({
   content_type: "blogPost",
+  order: "-sys.createdAt",
   limit: 10,
-  order: "-sys.createdAt"
-}
-
-m._contentful.fetchEntries(queryParams).then(sub(response as Object)
+  include: 2,
+}).then(sub(response as Object)
   for each entry in response.items
     print entry.fields.title
   end for
 end sub)
 ```
 
-### Asset
+**Response:** `{ items: [Entry], total, skip, limit, includes: { Entry: [...], Asset: [...] } }`
 
-#### fetchAsset(id, queryParams)
-Fetch a single asset by ID.
+---
+
+### fetchEntriesWithCursor(queryParams)
+
+Fetch entries using cursor-based pagination. Use `pages.next` / `pages.prev` token values to navigate instead of `skip`.
 
 ```brightscript
-m._contentful.fetchAsset("assetId").then(sub(response as Object)
-  if response.items.count() > 0
-    asset = response.items[0]
-    print asset.fields.file.url
+m._contentful.fetchEntriesWithCursor({ content_type: "blogPost", limit: 20 }).then(sub(firstPage as Object)
+  for each entry in firstPage.items
+    print entry.fields.title
+  end for
+
+  if firstPage.pages.next <> Invalid
+    m._contentful.fetchEntriesWithCursor({ pageNext: firstPage.pages.next, limit: 20 }).then(onNextPage)
   end if
 end sub)
 ```
 
-#### fetchAssets(queryParams)
+**Response:** `{ items: [Entry], limit, pages: { next?: string, prev?: string }, includes: { Entry: [...], Asset: [...] } }`
+
+> Cursor pagination does not return `total` or `skip`. Use `pages.next` / `pages.prev` for navigation.
+
+---
+
+### fetchAsset(id, queryParams)
+
+Fetch a single asset by ID.
+
+```brightscript
+m._contentful.fetchAsset("assetId").then(sub(asset as Object)
+  print asset.fields.file.url
+  print asset.fields.title
+end sub)
+```
+
+**Response:** `{ sys: { id, type: "Asset", ... }, fields: { title, description, file: { url, details, fileName, contentType } }, metadata }`
+
+---
+
+### fetchAssets(queryParams)
+
 Fetch multiple assets.
 
 ```brightscript
@@ -128,20 +177,62 @@ m._contentful.fetchAssets({ limit: 20 }).then(sub(response as Object)
 end sub)
 ```
 
-### Content Type
+**Response:** `{ items: [Asset], total, skip, limit }`
 
-#### fetchContentType(id)
-Fetch a single content type by ID.
+---
+
+### fetchAssetsWithCursor(queryParams)
+
+Fetch assets using cursor-based pagination.
 
 ```brightscript
-m._contentful.fetchContentType("blogPost").then(sub(response as Object)
-  print response.name
-  print response.fields
+m._contentful.fetchAssetsWithCursor({ limit: 50 }).then(sub(page as Object)
+  for each asset in page.items
+    print asset.fields.file.url
+  end for
 end sub)
 ```
 
-#### fetchContentTypes(queryParams)
-Fetch all content types.
+**Response:** `{ items: [Asset], limit, pages: { next?: string, prev?: string } }`
+
+---
+
+### createAssetKey(expiresAt)
+
+Create a signed key for accessing embargoed assets. `expiresAt` is a Unix timestamp (LongInteger).
+
+```brightscript
+expiresAt& = CreateObject("roDateTime").asSeconds() + 3600 ' 1 hour from now
+m._contentful.createAssetKey(expiresAt&).then(sub(key as Object)
+  print key.policy
+  print key.secret
+end sub)
+```
+
+**Response:** `{ policy: string, secret: string }`
+
+---
+
+### fetchContentType(id)
+
+Fetch a single content type definition.
+
+```brightscript
+m._contentful.fetchContentType("blogPost").then(sub(contentType as Object)
+  print contentType.name
+  for each field in contentType.fields
+    print field.id + ": " + field.type
+  end for
+end sub)
+```
+
+**Response:** `{ sys, name, description, displayField, fields: [{ id, name, type, localized, required, ... }] }`
+
+---
+
+### fetchContentTypes(queryParams)
+
+Fetch all content types in the environment.
 
 ```brightscript
 m._contentful.fetchContentTypes().then(sub(response as Object)
@@ -151,31 +242,43 @@ m._contentful.fetchContentTypes().then(sub(response as Object)
 end sub)
 ```
 
-### Locale
+**Response:** `{ items: [ContentType], total, skip, limit }`
 
-#### fetchLocales(queryParams)
-Fetch available locales for the space.
+---
+
+### fetchLocales(queryParams)
+
+Fetch all locales configured for the environment.
 
 ```brightscript
 m._contentful.fetchLocales().then(sub(response as Object)
   for each locale in response.items
     print locale.name + " (" + locale.code + ")"
+    if locale.default then print "  ^ default locale"
   end for
 end sub)
 ```
 
-### Tag
+**Response:** `{ items: [{ sys, code, name, default, fallbackCode }], total, skip, limit }`
 
-#### fetchTag(id)
-Fetch a single tag by ID.
+---
+
+### fetchTag(id)
+
+Fetch a single tag.
 
 ```brightscript
-m._contentful.fetchTag("tagId").then(sub(response as Object)
-  print response.name
+m._contentful.fetchTag("tagId").then(sub(tag as Object)
+  print tag.name
 end sub)
 ```
 
-#### fetchTags(queryParams)
+**Response:** `{ sys: { id, version, visibility, ... }, name }`
+
+---
+
+### fetchTags(queryParams)
+
 Fetch all tags.
 
 ```brightscript
@@ -186,155 +289,304 @@ m._contentful.fetchTags().then(sub(response as Object)
 end sub)
 ```
 
-### Asset Key
+**Response:** `{ items: [Tag], total, skip, limit }`
 
-#### createAssetKey(expiresAt)
-Create an asset key for secure asset access.
+---
+
+### fetchConcept(id, queryParams)
+
+Fetch a single taxonomy concept.
 
 ```brightscript
-expiresAt& = CreateObject("roDateTime").asSeconds() + 3600 ' 1 hour from now
-m._contentful.createAssetKey(expiresAt&).then(sub(response as Object)
-  print response.policy
-  print response.secret
+m._contentful.fetchConcept("conceptId").then(sub(concept as Object)
+  print concept.sys.id
+  print concept.prefLabel["en-US"]
 end sub)
 ```
 
-## Query Parameters
+**Response:** `{ sys: { id, type: "TaxonomyConcept", version, ... }, prefLabel, altLabels, hiddenLabels, definition, broader, related, conceptSchemes, ... }`
 
-You can use various query parameters to filter and customize your requests:
+---
 
-### Common Query Parameters
+### fetchConcepts(queryParams)
 
-- `limit`: Number of items to return (max 1000)
-- `skip`: Number of items to skip
-- `order`: Field to order by (prefix with `-` for descending)
-- `locale`: Specify locale (or use `*` for all locales)
-- `select`: Specify which fields to return
-- `include`: Include linked entries/assets (0-10 levels)
-
-### Content-Specific Parameters
-
-- `content_type`: Filter by content type ID
-- `fields.<fieldName>`: Filter by field values
-- `sys.id[in]`: Filter by multiple IDs
-
-### Examples
+Fetch all taxonomy concepts. Uses cursor-based pagination.
 
 ```brightscript
-' Fetch blog posts, ordered by creation date, with only title and body fields
-queryParams = {
-  content_type: "blogPost",
-  order: "-sys.createdAt",
-  select: "fields.title,fields.body,sys.id,sys.type",
-  limit: 5
-}
-
-' Filter entries by field value
-queryParams = {
-  content_type: "product",
-  "fields.category": "electronics",
-  include: 2 ' Include 2 levels of linked content
-}
-
-' Get entries by multiple IDs
-queryParams = {
-  "sys.id[in]": ["id1", "id2", "id3"]
-}
+m._contentful.fetchConcepts({ limit: 100 }).then(sub(response as Object)
+  for each concept in response.items
+    print concept.prefLabel["en-US"]
+  end for
+end sub)
 ```
 
-## Advanced Features
+**Response:** `{ items: [Concept], limit, pages: { next?: string, prev?: string } }`
 
-### Automatic Select Field Normalization
+---
 
-The SDK automatically adds required system fields (`sys.id` and `sys.type`) to your select queries if they're not already included:
+### fetchConceptScheme(id)
+
+Fetch a single taxonomy concept scheme.
 
 ```brightscript
-' This query...
-queryParams = { select: "fields.title" }
+m._contentful.fetchConceptScheme("schemeId").then(sub(scheme as Object)
+  print scheme.prefLabel["en-US"]
+  print scheme.totalConcepts
+end sub)
+```
 
-' Automatically becomes...
-' queryParams = { select: "fields.title,sys.id,sys.type" }
+**Response:** `{ sys: { id, type: "TaxonomyConceptScheme", ... }, prefLabel, definition, topConcepts: [...], concepts: [...], totalConcepts }`
+
+---
+
+### fetchConceptSchemes(queryParams)
+
+Fetch all taxonomy concept schemes. Uses cursor-based pagination.
+
+```brightscript
+m._contentful.fetchConceptSchemes().then(sub(response as Object)
+  for each scheme in response.items
+    print scheme.prefLabel["en-US"]
+  end for
+end sub)
+```
+
+**Response:** `{ items: [ConceptScheme], limit, pages: { next?: string, prev?: string } }`
+
+---
+
+### fetchConceptAncestors(id, queryParams)
+
+Fetch ancestor concepts of a given concept in the taxonomy hierarchy.
+
+```brightscript
+m._contentful.fetchConceptAncestors("conceptId").then(sub(response as Object)
+  for each ancestor in response.items
+    print ancestor.prefLabel["en-US"]
+  end for
+end sub)
+```
+
+**Response:** `{ items: [Concept], limit, pages: { next?: string, prev?: string } }`
+
+---
+
+### fetchConceptDescendants(id, queryParams)
+
+Fetch descendant concepts of a given concept in the taxonomy hierarchy.
+
+```brightscript
+m._contentful.fetchConceptDescendants("conceptId").then(sub(response as Object)
+  for each descendant in response.items
+    print descendant.prefLabel["en-US"]
+  end for
+end sub)
+```
+
+**Response:** `{ items: [Concept], limit, pages: { next?: string, prev?: string } }`
+
+---
+
+### parseEntries(data)
+
+Resolve links in a raw entry collection you already have (e.g. cached data fetched with `withoutLinkResolution`). Respects the `withoutUnresolvableLinks` constructor option.
+
+```brightscript
+' Fetch raw data without resolving links
+sdk = ContentfulSDK(config, { withoutLinkResolution: true })
+sdk.fetchEntries({ content_type: "blogPost" }).then(sub(rawData as Object)
+  ' Resolve links later (e.g. after enriching includes from another source)
+  resolved = m._contentful.parseEntries(rawData)
+  for each entry in resolved.items
+    print entry.fields.author.fields.name ' now resolved
+  end for
+end sub)
+```
+
+---
+
+## Query Parameters
+
+Query parameters are passed as an associative array to any `fetch*` method that accepts `queryParams`.
+
+### Pagination
+
+```brightscript
+{ skip: 20, limit: 10 }  ' offset pagination: page 3 of 10
+```
+
+### Ordering
+
+```brightscript
+{ order: "-sys.createdAt" }         ' newest first
+{ order: "fields.title" }           ' alphabetical ascending
+```
+
+### Field Selection
+
+```brightscript
+{ select: "fields.title,fields.slug,sys.id" }
+' sys.id and sys.type are always added automatically
+```
+
+### Content Type Filter
+
+```brightscript
+{ content_type: "blogPost" }
+```
+
+### Include Depth (link resolution levels)
+
+```brightscript
+{ include: 2 }  ' resolve up to 2 levels of linked content (0–10)
+```
+
+### Filtering Operators
+
+| Operator | Example | Meaning |
+|---|---|---|
+| _(none)_ | `"fields.category": "tech"` | Exact match |
+| `[ne]` | `"fields.status[ne]": "draft"` | Not equal |
+| `[exists]` | `"fields.image[exists]": "true"` | Field exists |
+| `[in]` | `"sys.id[in]": ["id1", "id2"]` | Match any value (arrays are joined automatically) |
+| `[nin]` | `"fields.tag[nin]": "archived"` | Exclude values |
+| `[all]` | `"fields.tags[all]": "featured"` | All values match |
+| `[gte]` | `"fields.price[gte]": "10"` | Greater than or equal |
+| `[lte]` | `"fields.price[lte]": "100"` | Less than or equal |
+| `[gt]` | `"sys.createdAt[gt]": "2024-01-01"` | Greater than |
+| `[lt]` | `"sys.updatedAt[lt]": "2025-01-01"` | Less than |
+| `[match]` | `"fields.body[match]": "roku"` | Full-text search |
+| `[near]` | `"fields.location[near]": "37.8,-122.4,10"` | Proximity (lat,lon,km) |
+| `[within]` | `"fields.location[within]": "38,-123,37,-122"` | Bounding box |
+
+### Metadata Filters (Tags & Concepts)
+
+```brightscript
+{ "metadata.tags.sys.id[in]": ["featured", "news"] }
+{ "metadata.concepts.sys.id[in]": "conceptId" }
 ```
 
 ### Array Parameter Handling
 
-The SDK automatically converts array parameters to comma-separated strings:
+Arrays are automatically converted to comma-separated strings:
 
 ```brightscript
-queryParams = {
-  "sys.id[in]": ["id1", "id2", "id3"]
-}
-' Becomes: "sys.id[in]": "id1,id2,id3"
+{ "sys.id[in]": ["id1", "id2", "id3"] }
+' Sent as: sys.id[in]=id1,id2,id3
 ```
 
-### All Locales Support
+---
 
-When `withAllLocales` is enabled, the SDK automatically adds `locale: "*"` to applicable requests:
+## Link Resolution
+
+By default the SDK resolves linked entries and assets in the response — linked fields are replaced with the full object from `includes`.
+
+### Disable link resolution
+
+When `withoutLinkResolution: true`, linked fields are returned as raw `Link` objects:
 
 ```brightscript
-sdk = ContentfulSDK(config, { withAllLocales: true })
-sdk.fetchEntries() ' Automatically includes locale: "*"
+sdk = ContentfulSDK(config, { withoutLinkResolution: true })
+sdk.fetchEntries({ content_type: "article" }).then(sub(response as Object)
+  entry = response.items[0]
+  ' entry.fields.author is { sys: { type: "Link", linkType: "Entry", id: "..." } }
+  print entry.fields.author.sys.id
+end sub)
 ```
 
-## User Agent
+### Remove unresolvable links
 
-The SDK automatically sets a User-Agent header with the following format:
+When `withoutUnresolvableLinks: true`, linked fields that cannot be resolved (e.g. unpublished or deleted content) are removed from the response entirely rather than left as `Link` objects:
+
+```brightscript
+sdk = ContentfulSDK(config, { withoutUnresolvableLinks: true })
+```
+
+---
+
+## Cursor vs Offset Pagination
+
+The SDK supports two pagination styles:
+
+**Offset pagination** (`fetchEntries`, `fetchAssets`) — use `skip` and `limit`. Suited for jumping to a specific page.
+
+```brightscript
+{ skip: 40, limit: 20 }  ' page 3
+```
+
+**Cursor pagination** (`fetchEntriesWithCursor`, `fetchAssetsWithCursor`, all taxonomy methods) — use the `pages.next` / `pages.prev` tokens. More efficient for sequential traversal; does not expose `total`.
+
+```brightscript
+' First page
+sdk.fetchEntriesWithCursor({ content_type: "product", limit: 50 }).then(sub(page as Object)
+  ' process page.items...
+
+  if page.pages.next <> Invalid
+    sdk.fetchEntriesWithCursor({ pageNext: page.pages.next, limit: 50 }).then(onNextPage)
+  end if
+end sub)
+```
+
+---
+
+## Preview API
+
+To access draft (unpublished) content, use the Preview API:
+
+```brightscript
+sdk = ContentfulSDK({
+  accessToken: "<My_Preview_Access_Token>",
+  space: "<My_Space_ID>",
+  previewMode: true,
+})
+```
+
+This automatically switches the base URL to `https://preview.contentful.com`. You can also set `baseUrl` directly if you need a custom endpoint.
+
+---
+
+## Error Handling
+
+All methods return promises that resolve on success or reject on failure. The rejection value contains `statusCode` and `error`.
+
+```brightscript
+m._contentful.fetchEntries({ content_type: "blogPost" }).then(sub(response as Object)
+  print "Received " + response.total.toStr() + " entries"
+end sub, sub(error as Object)
+  print "HTTP " + error.statusCode.toStr() + ": " + error.error.toStr()
+end sub)
+```
+
+---
+
+## User-Agent
+
+The SDK automatically sets a `X-Contentful-User-Agent` header:
 
 ```
-X-Contentful-User-Agent: [application]; [integration]; sdk contentful.roku; platform roku; os [roku_version]
+sdk contentful.roku; platform roku; os <roku_version>
 ```
 
-You can customize the application and integration parts via the config:
+Customise the application and integration parts via config:
 
 ```brightscript
 ContentfulSDK({
   accessToken: "...",
   space: "...",
   application: "MyApp/1.0",
-  integration: "MyIntegration/2.1"
+  integration: "MyIntegration/2.1",
 })
+' X-Contentful-User-Agent: MyApp/1.0; MyIntegration/2.1; sdk contentful.roku; platform roku; os 13.0.0.123
 ```
 
-## Error Handling
-
-All methods return promises that can handle both success and error cases:
-
-```brightscript
-m._contentful.fetchEntries().then(sub(response as Object)
-  ' Success
-  print "Received " + response.total.toStr() + " entries"
-end sub, sub(error as Object)
-  ' Error
-  print "Error fetching entries: " + error.toString()
-end sub)
-```
+---
 
 ## Dependencies
 
-This package requires [`@dazn/kopytko-utils`](https://www.npmjs.com/package/@dazn/kopytko-utils) for:
-- `ArrayUtils` - Array manipulation utilities
-- `getProperty` - Safe property access
-- `getType` - Type checking utilities  
-- `Promise` - Promise implementation
-- `uuid` - UUID generation
+This package requires [`@dazn/kopytko-utils`](https://www.npmjs.com/package/@dazn/kopytko-utils).
 
-## Response Structure
-
-Responses from the Contentful API typically follow this structure:
-
-```brightscript
-{
-  items: [/* array of entries/assets */],
-  total: 42,
-  skip: 0,
-  limit: 100,
-  includes: {
-    Entry: [/* linked entries */],
-    Asset: [/* linked assets */]
-  }
-}
-```
+---
 
 ## License
 
-MIT License - see [LICENSE](LICENSE) file for details.
+MIT License — see [LICENSE](LICENSE) file for details.

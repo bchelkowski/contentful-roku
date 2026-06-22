@@ -3,7 +3,8 @@
 sub init()
   m._ERROR_CODE = 400
   m._HTTP_REQUEST_COMPLETED = 1
-  m._REDIRECTION_CODE = 300
+  m._INTERNAL_SERVER_ERROR_CODE = 500
+  m._TOO_MANY_REQUESTS_CODE = 429
   m._SUCCESS_CODE = 200
 
   m._port = CreateObject("roMessagePort")
@@ -14,9 +15,47 @@ end sub
 
 sub sendContentfulRequest()
   options = _prepareOptions()
+  retryCount = 0
 
-  _sendRequest(options)
-  _waitForResponse()
+  while (true)
+    m._urlTransfer = CreateObject("roUrlTransfer")
+    _sendRequest(options)
+    message = Wait(m.top.timeout, m._port)
+
+    if (Type(message) = "roUrlEvent")
+      if (message.getInt() = m._HTTP_REQUEST_COMPLETED)
+        responseCode = message.getResponseCode()
+
+        if (responseCode >= m._SUCCESS_CODE AND responseCode < m._ERROR_CODE)
+          m.top.result = { id: m.top.id, data: _parseResponse(message.getString()), statusCode: responseCode }
+
+          return
+        else if (_shouldRetry(responseCode, retryCount))
+          retryCount++
+          _sleepBackoff(retryCount)
+        else
+          m.top.result = { id: m.top.id, error: message.getFailureReason(), statusCode: responseCode }
+
+          return
+        end if
+      else
+        m.top.result = { id: m.top.id }
+
+        return
+      end if
+    else
+      if (_shouldRetry(0, retryCount))
+        m._urlTransfer.asyncCancel()
+        retryCount++
+        _sleepBackoff(retryCount)
+      else
+        m._urlTransfer.asyncCancel()
+        m.top.result = { id: m.top.id }
+
+        return
+      end if
+    end if
+  end while
 end sub
 
 function _prepareOptions()
@@ -57,30 +96,10 @@ sub _sendRequest(options as Object)
   end if
 end sub
 
-sub _waitForResponse()
-  message = Wait(m.top.timeout, m._port)
-
-  if (Type(message) = "roUrlEvent")
-    _handleResponse(message)
-  else
-    _handleTimeout()
-  end if
-end sub
-
-sub _handleResponse(message as Object)
-  if (message.getInt() = m._HTTP_REQUEST_COMPLETED)
-    responseCode = message.getResponseCode()
-
-    if (responseCode >= m._SUCCESS_CODE AND responseCode < m._ERROR_CODE)
-      m.top.result = { id: m.top.id, data: _parseResponse(message.getString()), statusCode: responseCode }
-    else
-      m.top.result = { id: m.top.id, error: message.getFailureReason(), statusCode: responseCode }
-    end if
-  end if
-end sub
-
 function _parseResponse(responseString as String) as Dynamic
   try
+    if (m.top.skipLinkResolution) then return ParseJson(responseString)
+
     return ContentfulResponse(responseString).parse({
       itemEntryPoints: m.top.itemEntryPoints,
       removeUnresolved: m.top.removeUnresolved,
@@ -90,11 +109,22 @@ function _parseResponse(responseString as String) as Dynamic
   end try
 end function
 
-sub _handleTimeout()
-  m._urlTransfer.asyncCancel()
+sub _sleepBackoff(retryCount as Integer)
+  backoffMs = 1000
 
-  m.top.result = { id: m.top.id }
+  for _i = 1 to retryCount - 1
+    backoffMs *= 2
+  end for
+
+  Wait(backoffMs, m._port)
 end sub
+
+function _shouldRetry(statusCode as Integer, retryCount as Integer) as Boolean
+  if (NOT m.top.retryOnError) then return false
+  if (retryCount >= m.top.retryLimit) then return false
+
+  return (statusCode = m._TOO_MANY_REQUESTS_CODE OR statusCode >= m._INTERNAL_SERVER_ERROR_CODE OR statusCode < 1)
+end function
 
 function _parseQueryParams(queryParams as Object) as String
   query = ""

@@ -10,8 +10,11 @@
     <field id="itemEntryPoints" type="array" />
     <field id="method" type="string" value="GET" />
     <field id="path" type="string" />
-    <field id="removeUnresolved" type="boolean" />
     <field id="queryParams" type="assocArray" />
+    <field id="removeUnresolved" type="boolean" />
+    <field id="retryLimit" type="integer" value="5" />
+    <field id="retryOnError" type="boolean" value="false" />
+    <field id="skipLinkResolution" type="boolean" value="false" />
     <field id="timeout" type="integer" value="30000" />
 
     <!-- Result -->
