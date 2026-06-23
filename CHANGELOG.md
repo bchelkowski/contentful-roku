@@ -1,3 +1,10 @@
+# [1.2.0](https://github.com/bchelkowski/contentful-roku/compare/v1.1.3...v1.2.0) (2026-06-23)
+
+
+### Features
+
+* catchup with sdks parity ([#6](https://github.com/bchelkowski/contentful-roku/issues/6)) ([be7ba0a](https://github.com/bchelkowski/contentful-roku/commit/be7ba0a86fbcda5d94928b1c280714082e071a6c))
+
 ## [1.1.3](https://github.com/bchelkowski/contentful-roku/compare/v1.1.2...v1.1.3) (2026-06-19)
 
 
