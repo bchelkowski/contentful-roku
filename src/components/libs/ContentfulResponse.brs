@@ -2,14 +2,19 @@
 ' @import /components/getProperty.brs from @dazn/kopytko-utils
 ' @import /components/getType.brs from @dazn/kopytko-utils
 
-function ContentfulResponse(response as String) as Object
+function ContentfulResponse(response as Dynamic) as Object
   prototype = {}
 
   prototype._arrayUtils = ArrayUtils()
   prototype._response = Invalid
 
-  _constructor = function (context as Object, response as String) as Object
-    context._response = ParseJson(response)
+  _constructor = function (context as Object, response as Dynamic) as Object
+    responseType = getType(response)
+    if (responseType = "roString")
+      context._response = ParseJson(response)
+    else
+      context._response = response
+    end if
 
     return context
   end function
