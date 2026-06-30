@@ -1,3 +1,10 @@
+## [1.2.1](https://github.com/bchelkowski/contentful-roku/compare/v1.2.0...v1.2.1) (2026-06-30)
+
+
+### Bug Fixes
+
+* request is causing a lot of rendezvous ([#7](https://github.com/bchelkowski/contentful-roku/issues/7)) ([72b5b4b](https://github.com/bchelkowski/contentful-roku/commit/72b5b4b42a8eec85aba846c86c67a73d62dacbee))
+
 # [1.2.0](https://github.com/bchelkowski/contentful-roku/compare/v1.1.3...v1.2.0) (2026-06-23)
 
 
