@@ -279,7 +279,7 @@ function ContentfulSDK(config = {} as Object, options = {} as Object) as Object
       request: CreateObject("roSGNode", "ContentfulRequest"),
     }
     m._requests[id].request.id = id
-    m._requests[id].request.setFields(fetchOptions)
+    m._requests[id].request.options = fetchOptions
     m._requests[id].request.observeFieldScoped("result", "contentfulSDK_onRequestResult")
     m._requests[id].request.control = "run"
 

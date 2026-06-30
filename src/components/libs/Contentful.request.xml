@@ -3,19 +3,7 @@
 <component name="ContentfulRequest" extends="Task">
   <interface>
     <!-- Options -->
-    <field id="accessToken" type="string" />
-    <field id="baseUrl" type="string" />
-    <field id="body" type="assocArray" />
-    <field id="headers" type="assocArray" value="{}" />
-    <field id="itemEntryPoints" type="array" />
-    <field id="method" type="string" value="GET" />
-    <field id="path" type="string" />
-    <field id="queryParams" type="assocArray" />
-    <field id="removeUnresolved" type="boolean" />
-    <field id="retryLimit" type="integer" value="5" />
-    <field id="retryOnError" type="boolean" value="false" />
-    <field id="skipLinkResolution" type="boolean" value="false" />
-    <field id="timeout" type="integer" value="30000" />
+    <field id="options" type="assocArray" value="{}" />
 
     <!-- Result -->
     <field id="result" type="assocArray" />
