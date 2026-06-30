@@ -1,26 +1,29 @@
 ' @import /components/libs/ContentfulResponse.brs
 
 sub init()
+  m._DEFAULT_METHOD = "GET"
   m._ERROR_CODE = 400
   m._HTTP_REQUEST_COMPLETED = 1
   m._INTERNAL_SERVER_ERROR_CODE = 500
-  m._TOO_MANY_REQUESTS_CODE = 429
   m._SUCCESS_CODE = 200
+  m._TOO_MANY_REQUESTS_CODE = 429
 
   m._port = CreateObject("roMessagePort")
+  m._requestOptions = {}
   m._urlTransfer = CreateObject("roUrlTransfer")
 
+  m.top.observeFieldScoped("options", "_onOptionsChanged")
   m.top.functionName = "sendContentfulRequest"
 end sub
 
 sub sendContentfulRequest()
-  options = _prepareOptions()
+  options = m._requestOptions
   retryCount = 0
 
   while (true)
     m._urlTransfer = CreateObject("roUrlTransfer")
-    _sendRequest(options)
-    message = Wait(m.top.timeout, m._port)
+    _sendRequest()
+    message = Wait(options.timeout, m._port)
 
     if (Type(message) = "roUrlEvent")
       if (message.getInt() = m._HTTP_REQUEST_COMPLETED)
@@ -58,27 +61,48 @@ sub sendContentfulRequest()
   end while
 end sub
 
-function _prepareOptions()
-  options = {
-    headers: { "Authorization": ["Bearer", m.top.accessToken].join(" ") },
-    method: UCase(m.top.method),
-    url: [m.top.baseUrl, m.top.path].join("/"),
-  }
+sub _onOptionsChanged(event as Object)
+  userOptions = event.getData()
 
-  options.headers.append(m.top.headers)
+  if (userOptions = Invalid) then return
 
-  if (m.top.body <> Invalid) then options.body = m.top.body
-  if (m.top.queryParams <> Invalid) then options.url += _parseQueryParams(m.top.queryParams)
+  accessToken = ""
+  if (_getType(userOptions.accessToken) = "roString") then accessToken = userOptions.accessToken
 
-  return options
-end function
+  baseUrl = ""
+  if (_getType(userOptions.baseUrl) = "roString") then baseUrl = userOptions.baseUrl
 
-sub _sendRequest(options as Object)
-  m._urlTransfer.setUrl(options.url)
-  m._urlTransfer.setRequest(options.method)
+  method = m._DEFAULT_METHOD
+  if (_getType(userOptions.method) = "roString") then method = UCase(userOptions.method)
 
-  for each headerKey in options.headers
-    m._urlTransfer.addHeader(headerKey, options.headers[headerKey])
+  path = ""
+  if (_getType(userOptions.path) = "roString") then path = userOptions.path
+
+  options = {}
+  options.append(userOptions)
+  options.append({
+    headers: { "Authorization": ["Bearer", accessToken].join(" ") },
+    itemEntryPoints: [],
+    method: method,
+    retryLimit: 5,
+    retryOnError: false,
+    removeUnresolved: false,
+    skipLinkResolution: false,
+    timeout: 30000,
+    url: [baseUrl, path].join("/"),
+  })
+
+  if (_getType(userOptions.queryParams) = "roAssociativeArray") then options.url += _parseQueryParams(userOptions.queryParams)
+
+  m._requestOptions = options
+end sub
+
+sub _sendRequest()
+  m._urlTransfer.setUrl(m._requestOptions.url)
+  m._urlTransfer.setRequest(m._requestOptions.method)
+
+  for each headerKey in m._requestOptions.headers
+    m._urlTransfer.addHeader(headerKey, m._requestOptions.headers[headerKey])
   end for
 
   m._urlTransfer.enableEncodings(true)
@@ -86,11 +110,11 @@ sub _sendRequest(options as Object)
   m._urlTransfer.retainBodyOnError(true)
   m._urlTransfer.setMessagePort(m._port)
 
-  if (options.method = "GET")
+  if (m._requestOptions.method = "GET")
     m._urlTransfer.asyncGetToString()
-  else if (options.method = "POST")
+  else if (m._requestOptions.method = "POST")
     body = ""
-    if (options.body <> Invalid) then body = FormatJson(options.body)
+    if (m._requestOptions.body <> Invalid) then body = FormatJson(m._requestOptions.body)
 
     m._urlTransfer.asyncPostFromString(body)
   end if
@@ -98,11 +122,11 @@ end sub
 
 function _parseResponse(responseString as String) as Dynamic
   try
-    if (m.top.skipLinkResolution) then return ParseJson(responseString)
+    if (m._requestOptions.skipLinkResolution) then return ParseJson(responseString)
 
     return ContentfulResponse(responseString).parse({
-      itemEntryPoints: m.top.itemEntryPoints,
-      removeUnresolved: m.top.removeUnresolved,
+      itemEntryPoints: m._requestOptions.itemEntryPoints,
+      removeUnresolved: m._requestOptions.removeUnresolved,
     })
   catch _error
     return responseString
@@ -120,8 +144,8 @@ sub _sleepBackoff(retryCount as Integer)
 end sub
 
 function _shouldRetry(statusCode as Integer, retryCount as Integer) as Boolean
-  if (NOT m.top.retryOnError) then return false
-  if (retryCount >= m.top.retryLimit) then return false
+  if (NOT m._requestOptions.retryOnError) then return false
+  if (retryCount >= m._requestOptions.retryLimit) then return false
 
   return (statusCode = m._TOO_MANY_REQUESTS_CODE OR statusCode >= m._INTERNAL_SERVER_ERROR_CODE OR statusCode < 1)
 end function
@@ -140,4 +164,8 @@ function _parseQueryParams(queryParams as Object) as String
   end for
 
   return query
+end function
+
+function _getType(value as Dynamic) as String
+  return Type(Box(value), 3)
 end function

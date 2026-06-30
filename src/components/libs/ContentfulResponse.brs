@@ -156,11 +156,12 @@ function ContentfulResponse(response as Dynamic) as Object
 
   prototype._makeEntryObject = function (item as Object) as Object
     if (getType(m._parseOptions.itemEntryPoints) <> "roArray") then return item
+    if (m._parseOptions.itemEntryPoints.count() = 0) then return item
 
     entryObject = {}
-    entryPoints = m._arrayUtils.filter(item.keys(), function (key as String) as Boolean
-      return m._arrayUtils.find(m._parseOptions.itemEntryPoints, key) <> Invalid
-    end function)
+    entryPoints = m._arrayUtils.filter(item.keys(), function (key as String, self as Object) as Boolean
+      return self._arrayUtils.find(self._parseOptions.itemEntryPoints, key) <> Invalid
+    end function, m)
 
     for each entryPoint in entryPoints
       entryObject[entryPoint] = item[entryPoint]
